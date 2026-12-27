@@ -11,28 +11,34 @@ The Breeze and hlas weights are for research and non-commercial use only.
 
 ## Quick start: text to speech
 
-Choose one engine. You can ignore the rest of this README if you only need audio files.
+This is all you need to create audio files. The voices run on this computer and no text leaves it.
 
-**Gemini (simplest):** needs Python 3.10 or later and an API key from [Google AI Studio](https://aistudio.google.com/apikey), with no packages or GPU. The text is sent to Google. Create a `.env` file in this folder:
+1. Check the requirements: Python 3.10 or later and an NVIDIA GPU with 4.2 GB of free memory. On Windows, also WSL with Ubuntu (`wsl --install -d Ubuntu`).
+2. Install the build tools once, in Ubuntu: `sudo apt install git curl cmake g++`.
+3. Install the voices once, from this folder. It downloads about 12 GB, compiles the engine and keeps 8 GB. If it stops, run it again to continue.
 
-```ini
-GEMINI_API_KEY="..."
-VOICEKIT_TTS_ENGINE=gemini
-```
+   ```bash
+   python main.py install-voices
+   ```
 
-**Breeze/hlas (local, default):** needs an NVIDIA GPU and the files in [Local voices](#local-voices), which include a program you have to compile. No text leaves the computer.
+4. Save the text as UTF-8 and create the audio:
 
-Then save the text as UTF-8 and run, from this folder:
+   ```bash
+   python main.py tts -i script.txt -l es -o script.wav
+   ```
 
-```bash
-python main.py tts -i script.txt -l es -o script.wav
-```
+Use `python3` instead of `python` on Linux or WSL.
 
-- Use `python3` on Linux or WSL.
-- `-l` is `es` (default) or `en`. It selects the Breeze model; Gemini detects the language from the text.
-- Without `-o`, the WAV goes to `output/tts/`. An existing file with the same name is replaced.
-- `--voice` changes the voice: a name such as `Kore` with Gemini, or a recording plus `--voice-text` with Breeze.
-- Long texts are split automatically. For several audios, run the command once per file.
+| Option | Meaning |
+| --- | --- |
+| `-l es`, `-l en` | Language of the text. Spanish is the default. |
+| `-o file.wav` | Output, replaced if it exists. Without it, the audio goes to `output/tts/`. |
+| `--voice me.wav --voice-text "..."` | Imitate another voice, from a short recording and its exact transcript. Use only voices you have permission for. |
+| `--seed 7` | Another take of the same text. |
+
+Long texts are split automatically. For several audios, run the command once per file. If it reports too little GPU memory, turn off **Dictado** in the tray icon or close other programs that use the GPU.
+
+Without a suitable GPU, use [Gemini](#settings-and-api-keys) instead.
 
 ## Use
 
@@ -105,7 +111,9 @@ Text and audio only leave the computer with `groq`, `gemini`, `online` or `promp
 
 ### Local voices
 
-Breeze needs Ubuntu (in WSL on Windows) and an NVIDIA GPU with about 4.2 GB free. Cohere and Breeze do not fit together in 6 GB, so turn off dictation first. VoiceKit looks for these files in `~/.local/share/voicekit/breeze`, or in `VOICEKIT_BREEZE_HOME`:
+`python main.py install-voices` does everything in this section; [install_breeze.py](voicekit/tts/install_breeze.py) has the exact versions and steps. Cohere and Breeze do not fit together in 6 GB of GPU memory, so turn off dictation before using the voices.
+
+The files are in Ubuntu, in `~/.local/share/voicekit/breeze` or in `VOICEKIT_BREEZE_HOME`:
 
 ```text
 bin/breeze-cli
@@ -113,21 +121,7 @@ lib/       libggml*.so.0 and the CUDA 12 runtime: libcudart, libcublas, libcubla
 models/    breeze-tts-2-q8_0.gguf and hlas-1-q8_0.gguf
 ```
 
-Build `breeze-cli` from [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp), commit `155e6081`, with the CUDA 12.4 toolkit:
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBREEZE_CUDA=ON -DBREEZE_VULKAN=OFF -DBREEZE_BUILD_SERVER=OFF
-cmake --build build -j
-```
-
-Download the English model from [HoppouAI/Breeze-TTS-2.cpp](https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp). Convert the Spanish one from [cekal/hlas-1](https://huggingface.co/cekal/hlas-1):
-
-```bash
-python scripts/convert_hf_to_gguf.py hlas-1 -o hlas-1-f16.gguf
-build/breeze-quantize hlas-1-f16.gguf hlas-1-q8_0.gguf q8_0
-```
-
-The default voices are the recordings in [voicekit/tts/voices](voicekit/tts/voices). For another one you have permission to use, add `--voice recording.wav --voice-text "Exact transcript"`.
+The engine is [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp). The Spanish model is [cekal/hlas-1](https://huggingface.co/cekal/hlas-1), converted to its format. The default voices are the recordings in [voicekit/tts/voices](voicekit/tts/voices).
 
 ### Whisper
 
@@ -139,11 +133,13 @@ Whisper is included in `requirements.txt`. For an NVIDIA GPU, install the PyTorc
 voicekit/
   cli.py, menus.py   commands and interactive menus
   stt/               Cohere, Groq and Whisper
-  tts/               Breeze/hlas and Gemini, with the default voices
+  tts/               Breeze/hlas and its installer, Gemini, and the default voices
   text/              Groq prompts and Qwen4 titles
   desktop/           tray icon, dictation, Snagit watcher, reading aloud
 extras/ming/         generator of the statistics course, see its README
 docs/                ASR benchmark (HTML and Markdown)
+tests/               unit tests
+input/, output/      your files and the results, not part of Git
 ```
 
 To extend it:

@@ -36,7 +36,7 @@ def synthesize(text, output, language, voice, voice_text, seed):
     engine, model = BREEZE_HOME / 'bin' / 'breeze-cli', BREEZE_HOME / 'models' / MODELS[language]
     for path in (engine, model):
         if not path.is_file():
-            raise RuntimeError(f'Breeze is not installed: {path} is missing. See "Local voices" in README.md')
+            raise RuntimeError(f'Breeze is not installed: {path} is missing. Run: python3 main.py install-voices')
     memory = subprocess.run(['nvidia-smi', '--id=0', '--query-gpu=memory.free', '--format=csv,noheader,nounits'],
                             capture_output=True, text=True, check=True).stdout
     if int(memory) < FREE_MIB:

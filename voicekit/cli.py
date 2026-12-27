@@ -30,6 +30,7 @@ USAGE = """Usage: voicekit [command] [options]   (without a command: interactive
   cohere   Cohere with its low-level options
   qwen4    Title and summary of a transcript with local Qwen4
   course   Resume the saved Ming course
+  install-voices   Install the local voices for tts (once)
 
 Use "voicekit <command> --help" for the options of each command."""
 
@@ -110,7 +111,15 @@ def prompt_command(args):
         fail(parser, error)
 
 
-COMMANDS = {'tts': tts_command, 'stt': stt_command, 'prompt': prompt_command}
+def install_voices_command(args):
+    if sys.platform == 'win32':
+        return run_linux_script('install-voices', args)
+    from .tts.install_breeze import main as install_voices
+
+    return install_voices(args)
+
+
+COMMANDS = {'tts': tts_command, 'stt': stt_command, 'prompt': prompt_command, 'install-voices': install_voices_command}
 
 
 def linux_args(args):
