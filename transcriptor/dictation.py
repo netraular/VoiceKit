@@ -46,6 +46,7 @@ class Dictation:
         self.state = 'off'
         self.shortcut, self.microphone = saved_settings()
         self.microphones = []
+        self.default_microphone = None
         self.last_text = ''
         self.changed = lambda: None
         self.events = queue.Queue()
@@ -84,7 +85,7 @@ class Dictation:
                                    justify='left')
         self.label.pack()
         self.hide()
-        self.events.put((self.refresh_microphones,))
+        self.events.put((self.watch_microphones,))
         self.poll()
         self.root.mainloop()
 
@@ -231,6 +232,12 @@ class Dictation:
         self.save_settings()
         self.show(f"Micrófono: {microphone or 'predeterminado de Windows'}", 3)
 
+    def watch_microphones(self):
+        self.root.after(10_000, self.watch_microphones)
+        # Refreshing restarts PortAudio, which would cut an open recording.
+        if self.stream is None:
+            self.refresh_microphones()
+
     def refresh_microphones(self):
         import sounddevice
 
@@ -243,9 +250,12 @@ class Dictation:
         inputs = {index: device['name'].strip() for index, device in devices.items()
                   if device['max_input_channels']}
         inputs.pop(min(inputs, default=None), None)
-        self.microphones = list(dict.fromkeys(inputs.values()))
-        self.changed()
-        return inputs, api['default_input_device']
+        device = api['default_input_device']
+        found = list(dict.fromkeys(inputs.values())), inputs.get(device)
+        if found != (self.microphones, self.default_microphone):
+            self.microphones, self.default_microphone = found
+            self.changed()
+        return inputs, device
 
     def on_shortcut(self, shortcut):
         self.shortcut = shortcut
