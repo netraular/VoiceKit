@@ -130,7 +130,7 @@ If inference runs out of CUDA memory, the command clears the unused allocator ca
 
 The same tray icon can type what you say, in Spanish, into any Windows application. Install the microphone library once with `pip install -r requirements.txt` (or `pip install sounddevice`) and restart the tray task.
 
-1. Choose **Dictado** in the tray menu and wait for the notice that it is ready.
+1. Press the shortcut, or choose **Dictado** in the tray menu, and wait for the notice that it is ready.
 2. Press the shortcut, speak, and press it again. The text is typed at the cursor when transcription ends; it is not real time.
 3. Choose **Dictado** again to free the GPU.
 

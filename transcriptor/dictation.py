@@ -85,6 +85,7 @@ class Dictation:
                                    justify='left')
         self.label.pack()
         self.hide()
+        self.events.put((self.register,))
         self.events.put((self.watch_microphones,))
         self.poll()
         self.root.mainloop()
@@ -139,7 +140,8 @@ class Dictation:
         self.start_worker()
         if self.state == 'waiting':
             self.show('El dictado se activará cuando termine la transcripción en curso', 6)
-        self.register()
+        if not self.hotkey.registered:
+            self.register()
 
     def start_worker(self):
         self.gpu = try_reserve_gpu()
@@ -262,11 +264,13 @@ class Dictation:
         self.save_settings()
         if self.hotkey:
             self.hotkey.stop()
-            if self.register() and self.state == 'ready':
+            if self.register() and self.state in ('off', 'ready'):
                 self.show(f'Nuevo atajo: {shortcut}', 3)
 
     def on_hotkey(self):
-        if self.state == 'ready':
+        if self.state == 'off':
+            self.on_toggle()
+        elif self.state == 'ready':
             self.start_recording()
         elif self.state == 'recording':
             self.finish_recording()
@@ -329,9 +333,7 @@ class Dictation:
     def turn_off(self):
         self.stop_stream()
         self.audio = bytearray()
-        if self.hotkey:
-            self.hotkey.stop()
-        worker, self.worker, self.hotkey = self.worker, None, None
+        worker, self.worker = self.worker, None
         if worker:
             worker.kill()
             worker.wait()
