@@ -136,7 +136,7 @@ The same tray icon can type what you say, in Spanish, into any Windows applicati
 
 **Atajo de dictado** changes the shortcut: `Ctrl+Alt+D` (default), `Ctrl+Alt+Espacio`, `Ctrl+Mayús+F9` or `Pausa`. **Copiar último dictado** recovers the text if it was typed in the wrong place. A recording stops by itself after ten minutes.
 
-Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off, and it cannot be turned on during a transcription. Audio stays in memory and is never written to disk. Windows does not allow typing into applications run as administrator.
+Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off; if one is being transcribed, dictation starts when it ends. Audio stays in memory and is never written to disk. Windows does not allow typing into applications run as administrator.
 
 ## Snagit Recordings
 

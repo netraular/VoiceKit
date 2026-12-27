@@ -32,3 +32,5 @@ def reserved_gpu():
             time.sleep(2)
     with handle:
         yield
+    # Gives waiting dictation a chance to go before the next recording.
+    time.sleep(0.5)

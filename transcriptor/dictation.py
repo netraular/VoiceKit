@@ -84,6 +84,8 @@ class Dictation:
         except Exception as error:
             traceback.print_exc()
             self.show(f'Error de dictado: {error}', 8)
+        if self.state == 'waiting':
+            self.events.put((self.retry_worker,))
         if self.state == 'recording':
             seconds = int(time.monotonic() - self.recording_since)
             self.show(f'● Grabando {seconds // 60}:{seconds % 60:02} · {self.shortcut} para terminar')
@@ -115,9 +117,14 @@ class Dictation:
             self.turn_off()
             self.show('Dictado desactivado', 2)
             return
+        self.set_state('waiting')
+        self.start_worker()
+        if self.state == 'waiting':
+            self.show('El dictado se activará cuando termine la transcripción en curso', 6)
+
+    def start_worker(self):
         self.gpu = try_reserve_gpu()
         if self.gpu is None:
-            self.show('Hay una transcripción en curso. Activa el dictado cuando termine.', 6)
             return
         try:
             (command, *options), environment = cohere_interpreter()
@@ -133,6 +140,10 @@ class Dictation:
         threading.Thread(target=self.read_replies, args=(self.worker,), daemon=True).start()
         self.set_state('loading')
         self.show('Cargando el dictado...')
+
+    def retry_worker(self):
+        if self.state == 'waiting':
+            self.start_worker()
 
     def read_replies(self, worker):
         for line in worker.stdout:
