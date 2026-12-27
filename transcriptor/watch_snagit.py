@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+from .gpu_lock import reserved_gpu
 from .snagit_startup import setup_startup
 
 
@@ -320,8 +321,9 @@ def main():
     args = parser.parse_args()
 
     def process(source):
-        return process_recording(source, language=args.language, title_model=None if args.no_title else args.title_model,
-                     new_titles_only=args.watch)
+        with reserved_gpu():
+            return process_recording(source, language=args.language, title_model=None if args.no_title else args.title_model,
+                                     new_titles_only=args.watch)
 
     try:
         if args.queue_existing:

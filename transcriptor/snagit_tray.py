@@ -5,24 +5,59 @@ import sys
 import traceback
 
 
-def show_icon(folder, log):
+def show_icon(folder, log, dictation):
     import pystray
     from PIL import Image, ImageDraw
 
-    image = Image.new('RGBA', (64, 64))
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((0, 0, 63, 63), radius=15, fill='#00675f')
-    draw.rounded_rectangle((24, 8, 40, 37), radius=8, fill='white')
-    draw.arc((16, 13, 48, 45), 0, 180, fill='white', width=4)
-    draw.line((32, 44, 32, 54), fill='white', width=4)
-    draw.line((22, 54, 42, 54), fill='white', width=4)
-    menu = pystray.Menu(
+    def draw_image(color):
+        image = Image.new('RGBA', (64, 64))
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle((0, 0, 63, 63), radius=15, fill=color)
+        draw.rounded_rectangle((24, 8, 40, 37), radius=8, fill='white')
+        draw.arc((16, 13, 48, 45), 0, 180, fill='white', width=4)
+        draw.line((32, 44, 32, 54), fill='white', width=4)
+        draw.line((22, 54, 42, 54), fill='white', width=4)
+        return image
+
+    idle, recording = draw_image('#00675f'), draw_image('#c62828')
+    items = [
         pystray.MenuItem('Abrir Snagit', lambda: os.startfile(folder), default=True),
         pystray.MenuItem('Ver registro', lambda: os.startfile(log)),
-    )
-    icon = pystray.Icon('VideoTranscriptor', image, 'Video Transcriptor - Snagit', menu)
+    ]
+    if dictation:
+        from .win_input import SHORTCUTS
+
+        def shortcut_item(shortcut):
+            return pystray.MenuItem(shortcut, lambda: dictation.choose_shortcut(shortcut), radio=True,
+                                    checked=lambda item: dictation.shortcut == shortcut)
+
+        items += [
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem('Dictado', lambda: dictation.toggle(), checked=lambda item: dictation.state != 'off'),
+            pystray.MenuItem('Atajo de dictado', pystray.Menu(*map(shortcut_item, SHORTCUTS))),
+            pystray.MenuItem('Copiar último dictado', lambda: dictation.copy_last(),
+                             enabled=lambda item: bool(dictation.last_text)),
+        ]
+    icon = pystray.Icon('VideoTranscriptor', idle, 'Video Transcriptor - Snagit', pystray.Menu(*items))
+
+    def refresh():
+        icon.icon = recording if dictation.state == 'recording' else idle
+        icon.update_menu()
+
     icon.run_detached()
+    if dictation:
+        dictation.changed = refresh
     return icon
+
+
+def start_dictation(log):
+    try:
+        from .dictation import Dictation
+
+        return Dictation(log)
+    except Exception:
+        traceback.print_exc()
+        return None
 
 
 def main():
@@ -40,11 +75,14 @@ def main():
                                   stderr=subprocess.STDOUT, env=environment,
                                   creationflags=subprocess.CREATE_NO_WINDOW) as worker:
                 icon = None
+                dictation = start_dictation(output)
                 try:
-                    icon = show_icon(folder, log)
+                    icon = show_icon(folder, log, dictation)
                 except Exception:
                     traceback.print_exc()
                 result = worker.wait()
+                if dictation:
+                    dictation.close()
                 if icon:
                     icon.stop()
                 return result

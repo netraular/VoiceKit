@@ -126,6 +126,18 @@ The default PyTorch allocator limit is 4,428 MiB. The `--cuda-budget-mib` option
 
 If inference runs out of CUDA memory, the command clears the unused allocator cache and restarts transcription once with chunks of at most 16 seconds. It keeps the same loaded model and memory limit. If the model cannot load or the retry also fails, close GPU-heavy applications and try again. There is no CPU inference fallback.
 
+## Dictation
+
+The same tray icon can type what you say, in Spanish, into any Windows application. Install the microphone library once with `pip install -r requirements.txt` (or `pip install sounddevice`) and restart the tray task.
+
+1. Choose **Dictado** in the tray menu and wait for the notice that it is ready.
+2. Press the shortcut, speak, and press it again. The text is typed at the cursor when transcription ends; it is not real time.
+3. Choose **Dictado** again to free the GPU.
+
+**Atajo de dictado** changes the shortcut: `Ctrl+Alt+D` (default), `Ctrl+Alt+Espacio`, `Ctrl+Mayús+F9` or `Pausa`. **Copiar último dictado** recovers the text if it was typed in the wrong place. A recording stops by itself after ten minutes.
+
+Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off, and it cannot be turned on during a transcription. Audio stays in memory and is never written to disk. Windows does not allow typing into applications run as administrator.
+
 ## Snagit Recordings
 
 On Windows, start a background watcher now and at every sign-in:

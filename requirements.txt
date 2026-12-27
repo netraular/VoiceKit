@@ -1,6 +1,7 @@
 # --- Common ---
 pydub
 pystray==0.19.5; sys_platform == 'win32'
+sounddevice; sys_platform == 'win32'
 
 # --- Online mode (Groq API) ---
 groq

@@ -1,0 +1,253 @@
+"""Dictation for the Windows tray: record with a shortcut, transcribe locally, type at the cursor."""
+import json
+import os
+from pathlib import Path
+import queue
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+from .audio_chunks import SAMPLE_RATE
+from .gpu_lock import try_reserve_gpu
+from .watch_snagit import ROOT, cohere_interpreter
+from .win_input import SHORTCUTS, Hotkey, modifiers_held, type_text
+
+
+SETTINGS = Path(os.environ['LOCALAPPDATA']) / 'VideoTranscriptor' / 'dictation.json'
+MIN_SECONDS, MAX_SECONDS = 0.3, 600
+
+
+def saved_shortcut():
+    try:
+        shortcut = json.loads(SETTINGS.read_text(encoding='utf-8'))['shortcut']
+        if shortcut in SHORTCUTS:
+            return shortcut
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return next(iter(SHORTCUTS))
+
+
+class Dictation:
+    """All state changes happen in one thread, which also owns the on-screen notice."""
+
+    def __init__(self, log):
+        self.log = log
+        self.state = 'off'
+        self.shortcut = saved_shortcut()
+        self.last_text = ''
+        self.changed = lambda: None
+        self.events = queue.Queue()
+        self.gpu = self.worker = self.hotkey = self.stream = None
+        self.hide_at = None
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def toggle(self):
+        self.events.put((self.on_toggle,))
+
+    def choose_shortcut(self, shortcut):
+        self.events.put((self.on_shortcut, shortcut))
+
+    def copy_last(self):
+        subprocess.run(['clip.exe'], input=self.last_text.encode('utf-16'), check=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def close(self):
+        done = threading.Event()
+        self.events.put((self.turn_off,))
+        self.events.put((done.set,))
+        done.wait(10)
+
+    def run(self):
+        import tkinter
+
+        self.root = tkinter.Tk()
+        self.root.overrideredirect(True)
+        self.root.attributes('-topmost', True)
+        # A disabled window cannot take the focus from the text field.
+        self.root.attributes('-disabled', True)
+        self.label = tkinter.Label(self.root, bg='#202326', fg='white', font=('Segoe UI', 12), padx=18, pady=10)
+        self.label.pack()
+        self.hide()
+        self.poll()
+        self.root.mainloop()
+
+    def poll(self):
+        try:
+            while True:
+                action, *arguments = self.events.get_nowait()
+                action(*arguments)
+        except queue.Empty:
+            pass
+        except Exception as error:
+            traceback.print_exc()
+            self.show(f'Error de dictado: {error}', 8)
+        if self.state == 'recording':
+            seconds = int(time.monotonic() - self.recording_since)
+            self.show(f'● Grabando {seconds // 60}:{seconds % 60:02} · {self.shortcut} para terminar')
+            if seconds >= MAX_SECONDS:
+                self.finish_recording()
+        elif self.hide_at and time.monotonic() > self.hide_at:
+            self.hide()
+        self.root.after(50, self.poll)
+
+    def show(self, text, seconds=None):
+        self.hide_at = time.monotonic() + seconds if seconds else None
+        if self.label['text'] != text:
+            self.label['text'] = text
+        self.root.update_idletasks()
+        left = (self.root.winfo_screenwidth() - self.root.winfo_reqwidth()) // 2
+        self.root.geometry(f'+{left}+{self.root.winfo_screenheight() - 130}')
+
+    def hide(self):
+        # Unmapping and mapping again could take the focus, so it waits off screen.
+        self.hide_at = None
+        self.root.geometry('+-10000+-10000')
+
+    def set_state(self, state):
+        self.state = state
+        self.changed()
+
+    def on_toggle(self):
+        if self.state != 'off':
+            self.turn_off()
+            self.show('Dictado desactivado', 2)
+            return
+        self.gpu = try_reserve_gpu()
+        if self.gpu is None:
+            self.show('Hay una transcripción en curso. Activa el dictado cuando termine.', 6)
+            return
+        try:
+            (command, *options), environment = cohere_interpreter()
+            environment['PYTHONIOENCODING'] = 'utf-8'
+            self.worker = subprocess.Popen(
+                [str(Path(command).with_name('python.exe')), *options, '-u', '-m', 'transcriptor.dictation_worker'],
+                cwd=ROOT, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        except OSError:
+            self.turn_off()
+            raise
+        threading.Thread(target=self.read_replies, args=(self.worker,), daemon=True).start()
+        self.set_state('loading')
+        self.show('Cargando el dictado...')
+
+    def read_replies(self, worker):
+        for line in worker.stdout:
+            self.events.put((self.on_reply, worker, json.loads(line)))
+        self.events.put((self.on_worker_exit, worker))
+
+    def on_reply(self, worker, reply):
+        if worker is not self.worker:
+            return
+        if self.state == 'loading':
+            if 'error' in reply:
+                self.turn_off()
+                self.show(f"No se pudo cargar el dictado: {reply['error']}", 10)
+                return
+            self.set_state('ready')
+            if self.register():
+                self.show(f'Dictado listo · {self.shortcut}', 3)
+            return
+        self.set_state('ready')
+        if 'error' in reply:
+            self.show(f"No se pudo transcribir: {reply['error']}", 8)
+        elif not reply['text']:
+            self.show('No se ha detectado voz', 3)
+        else:
+            self.last_text = reply['text']
+            self.changed()
+            self.hide()
+            self.write(self.last_text + ' ')
+
+    def on_worker_exit(self, worker):
+        if worker is self.worker:
+            self.turn_off()
+            self.show('El dictado se ha cerrado. Consulta el registro.', 8)
+
+    def write(self, text):
+        # A held modifier would turn the typed letters into shortcuts.
+        if modifiers_held():
+            self.root.after(50, self.write, text)
+            return
+        try:
+            type_text(text)
+        except OSError:
+            traceback.print_exc()
+            self.show('No se pudo escribir aquí. Usa "Copiar último dictado" en el icono.', 8)
+
+    def register(self):
+        self.hotkey = Hotkey(self.shortcut, lambda: self.events.put((self.on_hotkey,)))
+        if not self.hotkey.registered:
+            self.show(f'{self.shortcut} ya está en uso. Elige otro atajo en el icono.', 8)
+        return self.hotkey.registered
+
+    def on_shortcut(self, shortcut):
+        self.shortcut = shortcut
+        SETTINGS.write_text(json.dumps({'shortcut': shortcut}), encoding='utf-8')
+        self.changed()
+        if self.hotkey:
+            self.hotkey.stop()
+            if self.register() and self.state == 'ready':
+                self.show(f'Nuevo atajo: {shortcut}', 3)
+
+    def on_hotkey(self):
+        if self.state == 'ready':
+            self.start_recording()
+        elif self.state == 'recording':
+            self.finish_recording()
+
+    def start_recording(self):
+        try:
+            import sounddevice
+
+            # PortAudio only looks for microphones when it starts.
+            sounddevice._terminate()
+            sounddevice._initialize()
+            self.audio = bytearray()
+            self.stream = sounddevice.RawInputStream(
+                samplerate=SAMPLE_RATE, channels=1, dtype='int16',
+                callback=lambda data, *_: self.audio.extend(data),
+            )
+            self.stream.start()
+        except Exception as error:
+            traceback.print_exc()
+            self.stop_stream()
+            self.show(f'No se pudo usar el micrófono: {error}', 8)
+            return
+        self.recording_since = time.monotonic()
+        self.set_state('recording')
+
+    def stop_stream(self):
+        stream, self.stream = self.stream, None
+        if stream:
+            stream.close()
+
+    def finish_recording(self):
+        self.stop_stream()
+        audio, self.audio = bytes(self.audio), bytearray()
+        if len(audio) < MIN_SECONDS * SAMPLE_RATE * 2:
+            self.set_state('ready')
+            self.show('Grabación demasiado corta', 2)
+            return
+        self.set_state('transcribing')
+        self.show('Transcribiendo...')
+        self.worker.stdin.write(struct.pack('<I', len(audio)) + audio)
+        self.worker.stdin.flush()
+
+    def turn_off(self):
+        self.stop_stream()
+        self.audio = bytearray()
+        if self.hotkey:
+            self.hotkey.stop()
+        worker, self.worker, self.hotkey = self.worker, None, None
+        if worker:
+            worker.kill()
+            worker.wait()
+        if self.gpu:
+            self.gpu.close()
+        self.gpu = None
+        self.set_state('off')
+        self.hide()

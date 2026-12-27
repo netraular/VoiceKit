@@ -77,6 +77,11 @@ def read_audio(source):
 
 
 def transcribe(audio, checkpoint, language, requested_budget):
+    model, processor = load_model(checkpoint, requested_budget)
+    return transcribe_loaded(audio, model, processor, language)
+
+
+def load_model(checkpoint, requested_budget):
     import torch
     import torchaudio
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
@@ -98,16 +103,21 @@ def transcribe(audio, checkpoint, language, requested_budget):
     )
     if any(parameter.device.type != 'cuda' for parameter in model.parameters()):
         raise RuntimeError('Cohere weights must be fully on CUDA.')
+    return model, processor
+
+
+def transcribe_loaded(audio, model, processor, language, **options):
+    import torch
 
     try:
-        return transcribe_chunks(audio, plan_chunks(audio), model, processor, language)
+        return transcribe_chunks(audio, plan_chunks(audio), model, processor, language, **options)
     except torch.cuda.OutOfMemoryError:
         print('CUDA ran out of memory during inference; retrying with 16-second chunks.', file=sys.stderr)
     torch.cuda.empty_cache()
-    return transcribe_chunks(audio, plan_chunks(audio, max_seconds=16), model, processor, language)
+    return transcribe_chunks(audio, plan_chunks(audio, max_seconds=16), model, processor, language, **options)
 
 
-def transcribe_chunks(audio, chunks, model, processor, language):
+def transcribe_chunks(audio, chunks, model, processor, language, **options):
     import torch
 
     chunks = list(chunks)
@@ -115,7 +125,7 @@ def transcribe_chunks(audio, chunks, model, processor, language):
     with torch.inference_mode():
         for index, chunk in enumerate(chunks, 1):
             needs_times = chunk.start < chunk.keep_start or chunk.keep_end < chunk.end
-            inputs = processor.apply_transcription_request(audio[chunk.start:chunk.end], language=language)
+            inputs = processor.apply_transcription_request(audio[chunk.start:chunk.end], language=language, **options)
             inputs = inputs.to(model.device, dtype=model.dtype)
             if needs_times:
                 output = model.generate(**inputs, return_word_timestamp_logits=True)
