@@ -118,6 +118,21 @@ def transcribe_loaded(audio, model, processor, language, **options):
     return transcribe_chunks(audio, plan_chunks(audio, max_seconds=16), model, processor, language, **options)
 
 
+def align_words(processor, text, output, inputs, language):
+    """Time each word, or return None: the text is still valid without times."""
+    import torch
+
+    try:
+        return processor.align_word_timestamps(
+            text, output.alignment_logits, inputs['attention_mask'], language=language,
+        )
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except (RuntimeError, ValueError) as error:
+        print(f'Word alignment failed: {error}', file=sys.stderr)
+        return None
+
+
 def transcribe_chunks(audio, chunks, model, processor, language, **options):
     import torch
 
@@ -131,9 +146,7 @@ def transcribe_chunks(audio, chunks, model, processor, language, **options):
             if needs_times:
                 output = model.generate(**inputs, return_word_timestamp_logits=True)
                 text = processor.decode(output.sequences, skip_special_tokens=True)[0].strip()
-                alignment = processor.align_word_timestamps(
-                    text, output.alignment_logits, inputs['attention_mask'], language=language,
-                ) if text else None
+                alignment = align_words(processor, text, output, inputs, language) if text else None
                 if alignment and alignment['chunks'] and not alignment['unaligned_words'] and not alignment['alignment_error']:
                     results.append(Transcript(text, tuple((word['text'], word['timestamp'])
                                                           for word in alignment['chunks'])))

@@ -180,7 +180,7 @@ The same tray icon can type what you say, in Spanish, into any Windows applicati
 
 If no speech is found, check the microphone named in the notice and choose another one in **Micrófono**. The log records the microphone, duration and peak level of each dictation, never its text.
 
-Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off; if one is being transcribed, dictation starts when it ends. Audio stays in memory and is never written to disk. Windows does not allow typing into applications run as administrator.
+Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off; if one is being transcribed, dictation starts when it ends. Audio stays in memory. Only if transcription fails, it is saved in `%LOCALAPPDATA%\VideoTranscriptor\failed-dictations`; transcribe it with `python main.py stt <file> -l es` and delete it afterwards. Windows does not allow typing into applications run as administrator.
 
 ## Snagit Recordings
 

@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import traceback
+import wave
 
 import numpy as np
 
@@ -21,6 +22,7 @@ from .win_input import SHORTCUTS, Hotkey, modifiers_held, type_text, work_area
 
 SETTINGS = Path(os.environ['LOCALAPPDATA']) / 'VideoTranscriptor' / 'dictation.json'
 MIN_SECONDS, MAX_SECONDS = 0.3, 600
+FAILED = SETTINGS.with_name('failed-dictations')
 
 
 def saved_settings():
@@ -39,6 +41,18 @@ def peak_level(audio):
     return 20 * np.log10(max(float(np.abs(samples).max()), 1e-5))
 
 
+def save_failed(audio):
+    FAILED.mkdir(parents=True, exist_ok=True)
+    path = FAILED / time.strftime('%Y%m%d-%H%M%S.wav')
+    with wave.open(str(path), 'wb') as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(SAMPLE_RATE)
+        output.writeframes(audio)
+    print(f'Dictation audio kept in {path}')
+    return path
+
+
 class Dictation:
     """All state changes happen in one thread, which also owns the on-screen notice."""
 
@@ -49,6 +63,7 @@ class Dictation:
         self.microphones = []
         self.default_microphone = None
         self.last_text = ''
+        self.pending = b''
         self.changed = lambda: None
         self.events = queue.Queue()
         self.gpu = self.worker = self.hotkey = self.stream = None
@@ -187,9 +202,10 @@ class Dictation:
                 self.show_shortcut_taken()
             return
         self.set_state('ready')
+        audio, self.pending = self.pending, b''
         if 'error' in reply:
             print(f"Dictation failed: {reply['error']}")
-            self.show(f"No se pudo transcribir: {reply['error']}", 8)
+            self.show(f"No se pudo transcribir: {reply['error']}\nAudio guardado en {save_failed(audio)}", 15)
             return
         print(f"Dictation result: {len(reply['text'])} characters")
         if not reply['text']:
@@ -203,8 +219,10 @@ class Dictation:
 
     def on_worker_exit(self, worker):
         if worker is self.worker:
+            audio, self.pending = self.pending, b''
             self.turn_off()
-            self.show('El dictado se ha cerrado. Consulta el registro.', 8)
+            saved = f'\nAudio guardado en {save_failed(audio)}' if audio else ''
+            self.show(f'El dictado se ha cerrado. Consulta el registro.{saved}', 15)
 
     def write(self, text):
         # A held modifier would turn the typed letters into shortcuts.
@@ -328,12 +346,14 @@ class Dictation:
         self.peak = peak_level(audio)
         print(f'Dictation audio: {self.recording_from}, {len(audio) / SAMPLE_RATE / 2:.1f} s, peak {self.peak:.1f} dB')
         self.set_state('transcribing')
+        self.pending = audio
         self.worker.stdin.write(struct.pack('<I', len(audio)) + audio)
         self.worker.stdin.flush()
 
     def turn_off(self):
         self.stop_stream()
         self.audio = bytearray()
+        self.pending = b''
         worker, self.worker = self.worker, None
         if worker:
             worker.kill()
