@@ -1,4 +1,4 @@
-# Video Transcriptor
+# Transcriptor
 
 Transcribe video to `.srt` subtitles or `.txt` using Groq, Whisper, or Cohere. Start with `python main.py` for the menu. For unattended Snagit transcription, use `python main.py snagit --watch`.
 

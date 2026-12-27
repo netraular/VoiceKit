@@ -5,7 +5,7 @@ import sys
 import time
 
 
-TASK_NAME = 'Video Transcriptor - Snagit'
+TASK_NAME = 'Transcriptor'
 ROOT = Path(__file__).resolve().parents[1]
 
 

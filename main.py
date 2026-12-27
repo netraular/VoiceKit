@@ -62,7 +62,7 @@ def main():
         "3": ["snagit"],
         "4": ["snagit", "--watch"],
     }
-    print("=== Video Transcriptor ===\n")
+    print("=== Transcriptor ===\n")
     print("Select mode:")
     print("  [1] Online  (Groq API - fast, requires API key)")
     print("  [2] Local   (Whisper - runs on your machine, requires GPU recommended)")

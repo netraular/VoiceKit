@@ -52,7 +52,7 @@ def show_icon(folder, log, dictation):
             pystray.MenuItem('Copiar último dictado', lambda: dictation.copy_last(),
                              enabled=lambda item: bool(dictation.last_text)),
         ]
-    icon = pystray.Icon('VideoTranscriptor', idle, 'Video Transcriptor - Snagit', pystray.Menu(*items))
+    icon = pystray.Icon('VideoTranscriptor', idle, 'Transcriptor', pystray.Menu(*items))
 
     def refresh():
         icon.icon = recording if dictation.state == 'recording' else idle
