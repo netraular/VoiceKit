@@ -8,6 +8,7 @@ import sys
 import numpy as np
 
 from .audio_chunks import SAMPLE_RATE, AudioChunk, plan_chunks
+from .watch_snagit import NO_SPEECH_EXIT
 
 
 DEFAULT_CUDA_BUDGET_MIB = 4428
@@ -170,7 +171,7 @@ def main():
             raise RuntimeError('No audio samples were found.')
         text = transcribe(audio, args.checkpoint, args.language, args.cuda_budget_mib)
         if not text:
-            raise RuntimeError('No transcript was produced.')
+            parser.exit(NO_SPEECH_EXIT, 'No speech was found.\n')
         destination.parent.mkdir(parents=True, exist_ok=True)
         with destination.open('x', encoding='utf-8') as output:
             output.write(text + '\n')

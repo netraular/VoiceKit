@@ -13,8 +13,9 @@ WM_QUIT, WM_HOTKEY = 0x12, 0x312
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
 MODIFIER_KEYS = (0x10, 0x11, 0x12, 0x5B, 0x5C)
 
+# Windows reports AltGr as Ctrl+Alt.
 SHORTCUTS = {
-    'Ctrl+Alt+D': (MOD_CONTROL | MOD_ALT, 0x44),
+    'AltGr+D': (MOD_CONTROL | MOD_ALT, 0x44),
     'Ctrl+Alt+Espacio': (MOD_CONTROL | MOD_ALT, 0x20),
     'Ctrl+Mayús+F9': (MOD_CONTROL | MOD_SHIFT, 0x78),
     'Pausa': (0, 0x13),

@@ -134,7 +134,7 @@ The same tray icon can type what you say, in Spanish, into any Windows applicati
 2. Press the shortcut, speak, and press it again. The text is typed at the cursor when transcription ends; it is not real time.
 3. Choose **Dictado** again to free the GPU.
 
-**Atajo de dictado** changes the shortcut: `Ctrl+Alt+D` (default), `Ctrl+Alt+Espacio`, `Ctrl+Mayús+F9` or `Pausa`. **Copiar último dictado** recovers the text if it was typed in the wrong place. A recording stops by itself after ten minutes.
+**Atajo de dictado** changes the shortcut: `AltGr+D` (default, same as `Ctrl+Alt+D`), `Ctrl+Alt+Espacio`, `Ctrl+Mayús+F9` or `Pausa`. **Copiar último dictado** recovers the text if it was typed in the wrong place. A recording stops by itself after ten minutes.
 
 Dictation uses the local Cohere model and needs the CUDA setup above. It starts turned off and keeps about 4.6 GiB of GPU memory while on. New Snagit recordings wait until it is turned off; if one is being transcribed, dictation starts when it ends. Audio stays in memory and is never written to disk. Windows does not allow typing into applications run as administrator.
 
@@ -150,7 +150,7 @@ The default folder is `%USERPROFILE%\Desktop\Snagit`. The scheduled task waits f
 
 By default, recordings that were already present at setup are organized but not transcribed automatically. To also include them, run `python main.py snagit --queue-existing`. This opts the folder in across watcher restarts and Windows sign-ins, without starting a second transcription process.
 
-If the PC shuts down mid-transcription, the watcher restarts the unfinished video from the beginning at the next sign-in. Completed transcripts are reused. Temporary outputs are never treated as complete. The task catches up on eligible recordings and retries failures after five minutes. Logs go to `%LOCALAPPDATA%\VideoTranscriptor\snagit-tray.log`. To stop it and remove the sign-in task, run `python main.py snagit --remove-startup`.
+If the PC shuts down mid-transcription, the watcher restarts the unfinished video from the beginning at the next sign-in. Completed transcripts are reused. Temporary outputs are never treated as complete. The task catches up on eligible recordings and retries failures after five minutes. A video without speech is not retried: the watcher leaves a `.cohere.no-speech` file in `Transcripts`. Delete that file and restart the task, or use `--file`, to try it again. Logs go to `%LOCALAPPDATA%\VideoTranscriptor\snagit-tray.log`. To stop it and remove the sign-in task, run `python main.py snagit --remove-startup`.
 
 For manual use, run `python main.py` and choose **3** for the latest video or **4** to watch for new videos until `Ctrl+C`. The launcher uses the project's `.venv-cohere` environment if present, or reuses the existing Windows benchmark runtime and checkpoint under `%LOCALAPPDATA%\VideoTranscriptor\model-benchmark`. Otherwise it uses the current Python environment, which needs the Cohere setup above.
 

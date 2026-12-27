@@ -24,6 +24,7 @@ SETTLE_NS = 10 * 10 ** 9
 RETRY_SECONDS = 300
 CAPTURE_FOLDERS = {'.mp4': 'Videos', '.snagx': 'Screenshots'}
 BACKFILL_MARKER = '.cohere-include-existing'
+NO_SPEECH_EXIT = 3
 
 
 def signature(source):
@@ -80,6 +81,15 @@ def snagit_folder(source):
 
 def transcript_path(source):
     return snagit_folder(source) / CAPTURE_FOLDERS['.mp4'] / 'Transcripts' / source.with_suffix('.cohere.txt').name
+
+
+def no_speech_marker(source):
+    return transcript_path(source).with_suffix('.no-speech')
+
+
+def known_silent(source):
+    marker, stamp = no_speech_marker(source), signature(source)
+    return stamp is not None and marker.is_file() and marker.stat().st_mtime_ns >= stamp[1]
 
 
 def old_transcript_path(source):
@@ -222,9 +232,16 @@ def process_recording(source, *, language='en', title_model=None, new_titles_onl
                 shutil.copyfile(legacy, pending)
             else:
                 interpreter, environment = cohere_interpreter()
-                subprocess.run([*interpreter, '-m', 'transcriptor.transcribe_cohere', str(source.resolve()),
-                                '--output', str(pending.resolve()), '--language', language],
-                               cwd=ROOT, env=environment, check=True)
+                try:
+                    subprocess.run([*interpreter, '-m', 'transcriptor.transcribe_cohere', str(source.resolve()),
+                                    '--output', str(pending.resolve()), '--language', language],
+                                   cwd=ROOT, env=environment, check=True)
+                except subprocess.CalledProcessError as error:
+                    if error.returncode != NO_SPEECH_EXIT or signature(source) != stamp:
+                        raise
+                    no_speech_marker(source).touch()
+                    print(f'No speech found, it will not be retried: {source}', flush=True)
+                    return source
             if signature(source) != stamp:
                 raise RuntimeError('Recording changed during transcription; no transcript was saved')
             if not has_transcript(pending):
@@ -321,6 +338,8 @@ def main():
     args = parser.parse_args()
 
     def process(source):
+        if args.watch and known_silent(source):
+            return source
         with reserved_gpu():
             return process_recording(source, language=args.language, title_model=None if args.no_title else args.title_model,
                                      new_titles_only=args.watch)
