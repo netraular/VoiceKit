@@ -121,6 +121,13 @@ extras/ming/         generator of the statistics course, see its README
 docs/                ASR benchmark (HTML and Markdown)
 ```
 
+To extend it:
+
+- **Engine:** add a module to `stt/` or `tts/`, then its name to `ENGINES` and a branch to `transcribe` or `speak` in that folder's `__init__.py`. The command, the library and the `.env` defaults pick it up.
+- **Command:** add a function to `COMMANDS` in `cli.py`, or a module with its own `main()` to `MODULES`, and a line to `USAGE`.
+- **Desktop feature:** add a module to `desktop/` and its menu item to `tray.py`.
+- **One-off script:** put it in its own folder in `extras/`.
+
 ## Cohere on NVIDIA CUDA
 
 The separate Cohere command writes a plain-text transcript. Use FFmpeg on `PATH` and a separate Python 3.12 environment with matching CUDA builds of PyTorch and TorchAudio. The benchmark used these CUDA 12.4 builds:

@@ -20,6 +20,9 @@ def cohere_interpreter():
     venv = ROOT / '.venv-cohere' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     if venv.is_file():
         return [str(venv)], environment
+    # The caller may be another project with an incompatible Python version.
+    project_python = ROOT / 'venv' / 'Scripts' / 'python.exe'
+    python = str(project_python) if os.name == 'nt' and project_python.is_file() else sys.executable
     if local_app_data := environment.get('LOCALAPPDATA'):
         benchmark = Path(local_app_data) / 'VideoTranscriptor' / 'model-benchmark'
         packages = [benchmark / name for name in ('cohere-audio124', 'cohere-cuda124', 'cohere-deps', 'python-deps')]
@@ -27,8 +30,8 @@ def cohere_interpreter():
         if all(path.is_dir() for path in packages) and (cache / 'models--CohereLabs--cohere-transcribe-2.0').is_dir():
             environment['PYTHONPATH'] = os.pathsep.join(map(str, packages))
             environment['HF_HUB_CACHE'] = str(cache)
-            return [sys.executable, '-S'], environment
-    return [sys.executable], environment
+            return [python, '-S'], environment
+    return [python], environment
 
 
 def transcribe(source, language='en'):

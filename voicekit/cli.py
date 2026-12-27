@@ -157,10 +157,11 @@ def menu():
     print('  [4] Snagit                (transcribe the latest video on CUDA)')
     print('  [5] Snagit                (watch for new videos and transcribe on CUDA)')
     print('  [6] Qwen4                 (title and summary from a transcript)')
-    print('  [7] Course                (resume the saved Ming course)\n')
+    print('  [7] Course                (resume the saved Ming course)')
+    print(f'  [8] Speech to text        ({STT_ENGINE}, one file to plain text)\n')
     choices = {'2': ['online'], '3': ['local'], '4': ['snagit'], '5': ['snagit', '--watch'], '7': ['course']}
     while True:
-        choice = input('Enter your choice (1-7): ').strip()
+        choice = input('Enter your choice (1-8): ').strip()
         if choice in choices:
             return run(*choices[choice])
         if choice == '1':
@@ -173,8 +174,14 @@ def menu():
             transcript = input('Transcript path: ').strip().strip('"')
             if transcript:
                 return run('qwen4', '--file', transcript, '--summary')
+        elif choice == '8':
+            source = input('Audio or video path: ').strip().strip('"')
+            language = input('Language [en]: ').strip() or 'en'
+            if source:
+                output = OUTPUT / 'stt' / f'{Path(source).stem}_{datetime.now():%Y-%m-%d_%H-%M-%S}.txt'
+                return run('stt', source, '-l', language, '-o', str(output))
         else:
-            print('Invalid choice. Please enter a number from 1 to 7.')
+            print('Invalid choice. Please enter a number from 1 to 8.')
 
 
 def main():
