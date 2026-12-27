@@ -10,6 +10,7 @@ kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
 WM_QUIT, WM_HOTKEY = 0x12, 0x312
+SPI_GETWORKAREA = 0x30
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x2, 0x4
 MODIFIER_KEYS = (0x10, 0x11, 0x12, 0x5B, 0x5C)
 
@@ -80,6 +81,12 @@ class Hotkey:
         if self.registered:
             user32.PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0)
             self.thread.join(2)
+
+
+def work_area():
+    area = wintypes.RECT()
+    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(area), 0)
+    return area
 
 
 def modifiers_held():

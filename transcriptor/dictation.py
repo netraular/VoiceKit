@@ -15,7 +15,7 @@ import numpy as np
 from .audio_chunks import SAMPLE_RATE
 from .gpu_lock import try_reserve_gpu
 from .watch_snagit import ROOT, cohere_interpreter
-from .win_input import SHORTCUTS, Hotkey, modifiers_held, type_text
+from .win_input import SHORTCUTS, Hotkey, modifiers_held, type_text, work_area
 
 
 SETTINGS = Path(os.environ['LOCALAPPDATA']) / 'VideoTranscriptor' / 'dictation.json'
@@ -80,7 +80,8 @@ class Dictation:
         self.root.attributes('-topmost', True)
         # A disabled window cannot take the focus from the text field.
         self.root.attributes('-disabled', True)
-        self.label = tkinter.Label(self.root, bg='#202326', fg='white', font=('Segoe UI', 12), padx=18, pady=10)
+        self.label = tkinter.Label(self.root, bg='#202326', fg='white', font=('Segoe UI', 12), padx=18, pady=10,
+                                   justify='left')
         self.label.pack()
         self.hide()
         self.events.put((self.refresh_microphones,))
@@ -114,8 +115,10 @@ class Dictation:
         if self.label['text'] != text:
             self.label['text'] = text
         self.root.update_idletasks()
-        left = (self.root.winfo_screenwidth() - self.root.winfo_reqwidth()) // 2
-        self.root.geometry(f'+{left}+{self.root.winfo_screenheight() - 130}')
+        area = work_area()
+        left = area.right - self.root.winfo_reqwidth() - 16
+        top = area.bottom - self.root.winfo_reqheight() - 16
+        self.root.geometry(f'+{left}+{top}')
 
     def hide(self):
         # Unmapping and mapping again could take the focus, so it waits off screen.
@@ -135,6 +138,7 @@ class Dictation:
         self.start_worker()
         if self.state == 'waiting':
             self.show('El dictado se activará cuando termine la transcripción en curso', 6)
+        self.register()
 
     def start_worker(self):
         self.gpu = try_reserve_gpu()
@@ -173,8 +177,10 @@ class Dictation:
                 self.show(f"No se pudo cargar el dictado: {reply['error']}", 10)
                 return
             self.set_state('ready')
-            if self.register():
+            if self.hotkey.registered:
                 self.show(f'Dictado listo · {self.shortcut}', 3)
+            else:
+                self.show_shortcut_taken()
             return
         self.set_state('ready')
         if 'error' in reply:
@@ -210,8 +216,11 @@ class Dictation:
     def register(self):
         self.hotkey = Hotkey(self.shortcut, lambda: self.events.put((self.on_hotkey,)))
         if not self.hotkey.registered:
-            self.show(f'{self.shortcut} ya está en uso. Elige otro atajo en el icono.', 8)
+            self.show_shortcut_taken()
         return self.hotkey.registered
+
+    def show_shortcut_taken(self):
+        self.show(f'{self.shortcut} ya está en uso. Elige otro atajo en el icono.', 8)
 
     def save_settings(self):
         SETTINGS.write_text(json.dumps({'shortcut': self.shortcut, 'microphone': self.microphone}), encoding='utf-8')
@@ -251,8 +260,16 @@ class Dictation:
             self.start_recording()
         elif self.state == 'recording':
             self.finish_recording()
+        elif self.state == 'loading':
+            self.show('El dictado aún se está cargando...')
+        elif self.state == 'waiting':
+            self.show('El dictado espera a que termine la transcripción en curso', 6)
 
     def start_recording(self):
+        self.show('Abriendo el micrófono...')
+        # Opening the device blocks this thread, so the notice has to be drawn first.
+        self.root.update()
+        pressed = time.monotonic()
         try:
             import sounddevice
 
@@ -276,6 +293,7 @@ class Dictation:
             self.show(f'No se pudo usar el micrófono: {error}', 8)
             return
         self.recording_since = time.monotonic()
+        print(f'Dictation microphone opened in {self.recording_since - pressed:.2f} s')
         self.set_state('recording')
 
     def stop_stream(self):
@@ -284,6 +302,8 @@ class Dictation:
             stream.close()
 
     def finish_recording(self):
+        self.show('Transcribiendo...')
+        self.root.update()
         self.stop_stream()
         audio, self.audio = bytes(self.audio), bytearray()
         if len(audio) < MIN_SECONDS * SAMPLE_RATE * 2:
@@ -293,7 +313,6 @@ class Dictation:
         self.peak = peak_level(audio)
         print(f'Dictation audio: {self.recording_from}, {len(audio) / SAMPLE_RATE / 2:.1f} s, peak {self.peak:.1f} dB')
         self.set_state('transcribing')
-        self.show('Transcribiendo...')
         self.worker.stdin.write(struct.pack('<I', len(audio)) + audio)
         self.worker.stdin.flush()
 
