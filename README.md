@@ -9,6 +9,31 @@ Speech to text and text to speech, on the local GPU or through online APIs. It w
 
 The Breeze and hlas weights are for research and non-commercial use only.
 
+## Quick start: text to speech
+
+Choose one engine. You can ignore the rest of this README if you only need audio files.
+
+**Gemini (simplest):** needs Python 3.10 or later and an API key from [Google AI Studio](https://aistudio.google.com/apikey), with no packages or GPU. The text is sent to Google. Create a `.env` file in this folder:
+
+```ini
+GEMINI_API_KEY="..."
+VOICEKIT_TTS_ENGINE=gemini
+```
+
+**Breeze/hlas (local, default):** needs an NVIDIA GPU and the files in [Local voices](#local-voices), which include a program you have to compile. No text leaves the computer.
+
+Then save the text as UTF-8 and run, from this folder:
+
+```bash
+python main.py tts -i script.txt -l es -o script.wav
+```
+
+- Use `python3` on Linux or WSL.
+- `-l` is `es` (default) or `en`. It selects the Breeze model; Gemini detects the language from the text.
+- Without `-o`, the WAV goes to `output/tts/`. An existing file with the same name is replaced.
+- `--voice` changes the voice: a name such as `Kore` with Gemini, or a recording plus `--voice-text` with Breeze.
+- Long texts are split automatically. For several audios, run the command once per file.
+
 ## Use
 
 Run from this folder with `python main.py`, which opens a menu, or give a command:
