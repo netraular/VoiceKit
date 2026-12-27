@@ -12,9 +12,10 @@ import traceback
 
 import numpy as np
 
-from .audio_chunks import SAMPLE_RATE
-from .gpu_lock import try_reserve_gpu
-from .watch_snagit import ROOT, cohere_interpreter
+from ..config import ROOT
+from ..gpu import try_reserve_gpu
+from ..stt.audio_chunks import SAMPLE_RATE
+from ..stt.cohere_runtime import cohere_interpreter
 from .win_input import SHORTCUTS, Hotkey, modifiers_held, type_text, work_area
 
 
@@ -151,7 +152,7 @@ class Dictation:
             (command, *options), environment = cohere_interpreter()
             environment['PYTHONIOENCODING'] = 'utf-8'
             self.worker = subprocess.Popen(
-                [str(Path(command).with_name('python.exe')), *options, '-u', '-m', 'transcriptor.dictation_worker'],
+                [str(Path(command).with_name('python.exe')), *options, '-u', '-m', 'voicekit.desktop.dictation_worker'],
                 cwd=ROOT, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
                 creationflags=subprocess.CREATE_NO_WINDOW,
             )

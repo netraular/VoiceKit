@@ -8,7 +8,7 @@ import sys
 import numpy as np
 
 from .audio_chunks import SAMPLE_RATE, AudioChunk, plan_chunks
-from .watch_snagit import NO_SPEECH_EXIT
+from .cohere_runtime import NO_SPEECH_EXIT
 
 
 DEFAULT_CUDA_BUDGET_MIB = 4428

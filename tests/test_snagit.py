@@ -6,8 +6,8 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from transcriptor import watch_snagit
-from transcriptor.watch_snagit import RETRY_SECONDS, SETTLE_NS, generate_title, process_recording, ready, snapshot, transcript_path, watch
+from voicekit.desktop import snagit as watch_snagit
+from voicekit.desktop.snagit import RETRY_SECONDS, SETTLE_NS, generate_title, process_recording, ready, snapshot, transcript_path, watch
 
 
 class SnagitWatchTests(unittest.TestCase):

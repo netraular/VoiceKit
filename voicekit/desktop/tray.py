@@ -4,6 +4,8 @@ import subprocess
 import sys
 import traceback
 
+from .read_aloud import ReadAloud
+
 
 def show_icon(folder, log, dictation):
     import pystray
@@ -23,6 +25,14 @@ def show_icon(folder, log, dictation):
     items = [
         pystray.MenuItem('Abrir Snagit', lambda: os.startfile(folder), default=True),
         pystray.MenuItem('Ver registro', lambda: os.startfile(log)),
+    ]
+    reader = ReadAloud(lambda message: icon.notify(message, 'VoiceKit'))
+    items += [
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem('Leer texto copiado', pystray.Menu(
+            pystray.MenuItem('En español', lambda: reader.start('es')),
+            pystray.MenuItem('En inglés', lambda: reader.start('en')),
+        )),
     ]
     if dictation:
         from .win_input import SHORTCUTS
@@ -52,7 +62,7 @@ def show_icon(folder, log, dictation):
             pystray.MenuItem('Copiar último dictado', lambda: dictation.copy_last(),
                              enabled=lambda item: bool(dictation.last_text)),
         ]
-    icon = pystray.Icon('VideoTranscriptor', idle, 'Transcriptor', pystray.Menu(*items))
+    icon = pystray.Icon('VoiceKit', idle, 'VoiceKit', pystray.Menu(*items))
 
     def refresh():
         icon.icon = recording if dictation.state == 'recording' else idle
@@ -83,7 +93,7 @@ def main():
         try:
             folder = sys.argv[sys.argv.index('--folder') + 1]
             python = Path(sys.executable).with_name('python.exe')
-            command = [python, '-u', '-m', 'transcriptor.watch_snagit', *sys.argv[1:]]
+            command = [python, '-u', '-m', 'voicekit.desktop.snagit', *sys.argv[1:]]
             environment = dict(os.environ, PYTHONIOENCODING='utf-8')
             environment.pop('SNAGIT_TITLE_MODEL', None)
             with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,

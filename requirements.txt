@@ -1,15 +1,5 @@
-# --- Common ---
-pydub
-pystray==0.19.5; sys_platform == 'win32'
-sounddevice; sys_platform == 'win32'
+# The dependencies of each part are declared in pyproject.toml.
+-e .[online,whisper,desktop]
 
-# --- Online mode (Groq API) ---
-groq
-python-dotenv
-
-# --- Local mode (Whisper) ---
-openai-whisper
-
-# The following line is an EXAMPLE for GPU installation (local mode).
-# It's better to run this command separately after checking your CUDA version.
+# For Whisper on an NVIDIA GPU, install PyTorch separately after checking your CUDA version, for example:
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121

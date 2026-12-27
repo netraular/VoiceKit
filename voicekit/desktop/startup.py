@@ -4,9 +4,11 @@ import subprocess
 import sys
 import time
 
+from ..config import ROOT
 
+
+# Kept from the project's previous name so that an existing task is updated, not duplicated.
 TASK_NAME = 'Transcriptor'
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def setup_startup(folder, language, *, remove=False):
@@ -32,7 +34,7 @@ def setup_startup(folder, language, *, remove=False):
         log.parent.mkdir(parents=True, exist_ok=True)
         environment['SNAGIT_PYTHONW'] = str(pythonw)
         environment['SNAGIT_TASK_COMMAND'] = subprocess.list2cmdline([
-            '-m', 'transcriptor.snagit_tray', '--watch', '--folder', str(folder.resolve()),
+            '-m', 'voicekit.desktop.tray', '--watch', '--folder', str(folder.resolve()),
             '--language', language, '--since-ns', str(time.time_ns()),
         ])
         environment['SNAGIT_TASK_ROOT'] = str(ROOT)

@@ -2,6 +2,7 @@ from contextlib import contextmanager
 import io
 import os
 from pathlib import Path
+import sys
 import time
 
 
@@ -27,7 +28,7 @@ def try_reserve_gpu():
 def reserved_gpu():
     handle = try_reserve_gpu()
     if handle is None:
-        print('Waiting for the GPU: dictation or another transcription is using it.', flush=True)
+        print('Waiting for the GPU: dictation or another transcription is using it.', file=sys.stderr, flush=True)
         while (handle := try_reserve_gpu()) is None:
             time.sleep(2)
     with handle:

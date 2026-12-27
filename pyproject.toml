@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voicekit"
+version = "1.0.0"
+description = "Local and online speech to text and text to speech"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+online = ["groq", "pydub"]
+whisper = ["openai-whisper"]
+desktop = [
+    "numpy",
+    "pillow",
+    "pystray==0.19.5; sys_platform == 'win32'",
+    "sounddevice; sys_platform == 'win32'",
+]
+
+[project.scripts]
+voicekit = "voicekit.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["voicekit*"]
+
+[tool.setuptools.package-data]
+"voicekit.tts" = ["voices/*.wav"]

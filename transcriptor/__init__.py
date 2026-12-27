@@ -1,1 +1,0 @@
-"""Video transcription modes and helpers."""

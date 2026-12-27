@@ -1,115 +1,129 @@
-# Transcriptor
+# VoiceKit
 
-Transcribe video to `.srt` subtitles or `.txt` using Groq, Whisper, or Cohere. Start with `python main.py` for the menu. For unattended Snagit transcription, use `python main.py snagit --watch`.
+Speech to text and text to speech, on the local GPU or through online APIs. It works as a Windows desktop app (tray icon), as a command and as a Python library.
 
-## Local audio and transcript tools
+| | Local | Online |
+| --- | --- | --- |
+| Text to speech | Breeze-TTS-2 (English), hlas-1 (Spanish) | Gemini (`GEMINI_API_KEY`) |
+| Speech to text | Cohere, Whisper | Groq (`GROQ_API_KEY`) |
 
-Run from the repository root on Windows or Linux. Windows launches the following tools in Ubuntu WSL. Relative paths are resolved from the repository root. See [Ming setup](tts/README.md) for the separate CUDA environment and [Qwen4 setup](#local-qwen4-titles-windows-default) for llama.cpp. No other workspace checkout is required.
+The Breeze and hlas weights are for research and non-commercial use only.
+
+## Use
+
+Run from this folder with `python main.py`, which opens a menu, or give a command:
 
 ```powershell
-python main.py tts --text "Hola, esta es una prueba." --output output/tts/voz.wav
-python main.py tts --text-file input/guion.txt --output output/tts/guion.wav
-python main.py course --status
-python main.py course --max-scenes 1
-python main.py qwen4 --file input/transcript.txt
-python main.py qwen4 --file input/transcript.txt --summary
+python main.py tts "Hola, esto es una prueba." -o hola.wav
+python main.py tts -i script.txt -l en -o script.wav
+python main.py stt meeting.mp4 -l en -o meeting.txt
+python main.py stt meeting.mp4 -e groq -o meeting.srt
+python main.py prompt "Summarize in five points" meeting.txt
 ```
 
-The menu also offers Spanish voice generation (5), transcript title and summary (6), and resuming the existing statistics course (7). The course needs a local snapshot or a source project for its initial export. Keep audio, course snapshots, models and virtual environments out of Git.
+`tts` and `stt` use the default engines unless `-e` is given. `tts` also reads standard input, and `stt` prints the text if there is no `-o`. Cohere returns no timestamps, so subtitles need `-e groq` or `-e whisper`. `python main.py --help` lists the other commands.
 
-See the ASR benchmark in [HTML](docs/ASR_BENCHMARK.html) or [Markdown](docs/ASR_BENCHMARK.md).
+### From other projects
 
-## Requisitos
+Install it in the environment of the other project, from Windows or WSL:
 
-- Windows, macOS o Linux.
-- Python 3.8-3.12. En Windows se recomienda Python 3.12.
-- FFmpeg instalado y disponible en el `PATH`.
-- Una clave de API de Groq.
+```bash
+pip install -e /path/to/voicekit            # local engines
+pip install -e "/path/to/voicekit[online]"  # also Groq
+```
 
-## Instalacion en Windows
+This adds the `voicekit` command and the library:
 
-Desde PowerShell, dentro de la carpeta del proyecto:
+```python
+from voicekit import speak, transcribe
+
+speak("Hola", "hola.wav", language="es")
+transcribe("meeting.mp4", language="en").text
+transcribe("meeting.mp4", language="en", engine="groq").srt()
+```
+
+Without installing anything, `python3 /path/to/voicekit/main.py tts ...` also works. From Windows, Breeze runs in WSL. From WSL, Cohere runs in the project's Windows environment (`venv`).
+
+### Desktop app
+
+`python main.py snagit --install-startup` starts the tray icon now and at every sign-in. It transcribes [Snagit recordings](#snagit-recordings), types [dictation](#dictation) and reads the copied text aloud (**Leer texto copiado**). The audio is kept in `output/tts`.
+
+## Setup
+
+Python 3.10 or later (3.12 recommended) and FFmpeg on `PATH`. On Windows:
 
 ```powershell
 py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Instala FFmpeg con [winget](https://www.gyan.dev/ffmpeg/builds/) o desde la [pagina oficial](https://ffmpeg.org/download.html). Comprueba la instalacion con:
+`requirements.txt` installs everything except the local GPU engines. For the online engines only, use `pip install -e ".[online]"`.
 
-```powershell
-ffmpeg -version
-```
+### Settings and API keys
 
-En macOS y Linux, instala FFmpeg con el gestor de paquetes del sistema.
-
-## Configuracion de Groq
-
-Crea un archivo `.env` en la raiz del proyecto con:
+Create a `.env` file in this folder. It is not part of Git.
 
 ```ini
 GROQ_API_KEY="gsk_..."
+GEMINI_API_KEY="..."
 ```
 
-No compartas ni subas este archivo al repositorio.
+`GROQ_API_KEY_2` and `GROQ_API_KEY_3` are optional and used when the previous key is rate limited. On a computer without a suitable GPU, make the online engines the default:
 
-## Ejecucion
-
-Activa el entorno virtual y ejecuta:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-python main.py online
+```ini
+VOICEKIT_STT_ENGINE=groq
+VOICEKIT_TTS_ENGINE=gemini
 ```
 
-Selecciona las opciones en este orden para generar subtitulos:
+Text and audio only leave the computer with `groq`, `gemini`, `online` or `prompt`. On Gemini's free tier, Google can use the text to improve its products. The Snagit watcher and dictation always use local Cohere.
 
-1. `1` - Transcribe audio/video.
-2. `en` - Idioma del audio, o el codigo que corresponda.
-3. `1` - Salida SRT.
-4. `1` - Archivo individual.
-5. Introduce la ruta del video.
+### Local voices
 
-El archivo `.srt` se guarda en la misma carpeta que el video. Para procesar una carpeta completa, selecciona la opcion `2` como origen.
+Breeze needs Ubuntu (in WSL on Windows) and an NVIDIA GPU with about 4.2 GB free. Cohere and Breeze do not fit together in 6 GB, so turn off dictation first. VoiceKit looks for these files in `~/.local/share/voicekit/breeze`, or in `VOICEKIT_BREEZE_HOME`:
 
-## Modo local
-
-El modo local usa OpenAI Whisper en tu propio equipo. No necesita una clave de Groq, pero es mucho mas lento y requiere mas espacio y memoria.
-
-### Instalacion adicional
-
-El modo local no esta incluido en `requirements.txt`, porque las dependencias de Whisper y PyTorch son pesadas y no hacen falta para el modo online.
-
-Con el entorno virtual activado, instala Whisper:
-
-```powershell
-pip install openai-whisper
+```text
+bin/breeze-cli
+lib/       libggml*.so.0 and the CUDA 12 runtime: libcudart, libcublas, libcublasLt
+models/    breeze-tts-2-q8_0.gguf and hlas-1-q8_0.gguf
 ```
 
-Para usar una GPU NVIDIA, instala la version de PyTorch compatible con tu version de CUDA desde la [pagina oficial de PyTorch](https://pytorch.org/get-started/locally/). Por ejemplo:
+Build `breeze-cli` from [Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp), commit `155e6081`, with the CUDA 12.4 toolkit:
 
-```powershell
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBREEZE_CUDA=ON -DBREEZE_VULKAN=OFF -DBREEZE_BUILD_SERVER=OFF
+cmake --build build -j
 ```
 
-### Ejecucion
+Download the English model from [HoppouAI/Breeze-TTS-2.cpp](https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp). Convert the Spanish one from [cekal/hlas-1](https://huggingface.co/cekal/hlas-1):
 
-Coloca los videos en la carpeta `input` y ejecuta:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-python main.py local
+```bash
+python scripts/convert_hf_to_gguf.py hlas-1 -o hlas-1-f16.gguf
+build/breeze-quantize hlas-1-f16.gguf hlas-1-q8_0.gguf q8_0
 ```
 
-El script guarda los subtitulos en `output`. El modelo predeterminado es `medium`; puedes cambiarlo editando `MODEL` en [el modo local](transcriptor/main_local.py). Las opciones disponibles son `tiny`, `base`, `small`, `medium`, `large`, `large-v2` y `large-v3`.
+The default voices are the recordings in [voicekit/tts/voices](voicekit/tts/voices). For another one you have permission to use, add `--voice recording.wav --voice-text "Exact transcript"`.
 
-Tambien puedes usar `python main.py` para abrir el menu y elegir entre el modo online y el local.
+### Whisper
 
-## Optional: Cohere on NVIDIA CUDA
+Whisper is included in `requirements.txt`. For an NVIDIA GPU, install the PyTorch build for your CUDA version from the [PyTorch site](https://pytorch.org/get-started/locally/). The model is `medium`; change `MODEL` in [whisper_local.py](voicekit/stt/whisper_local.py) to use another.
 
-The separate Cohere command writes a plain-text transcript. It does not change the existing Whisper or Groq modes. Use FFmpeg on `PATH` and a separate Python 3.12 environment with matching CUDA builds of PyTorch and TorchAudio. The benchmark used these CUDA 12.4 builds:
+## Structure
+
+```text
+voicekit/
+  cli.py, menus.py   commands and interactive menus
+  stt/               Cohere, Groq and Whisper
+  tts/               Breeze/hlas and Gemini, with the default voices
+  text/              Groq prompts and Qwen4 titles
+  desktop/           tray icon, dictation, Snagit watcher, reading aloud
+extras/ming/         generator of the statistics course, see its README
+docs/                ASR benchmark (HTML and Markdown)
+```
+
+## Cohere on NVIDIA CUDA
+
+The separate Cohere command writes a plain-text transcript. Use FFmpeg on `PATH` and a separate Python 3.12 environment with matching CUDA builds of PyTorch and TorchAudio. The benchmark used these CUDA 12.4 builds:
 
 ```powershell
 python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
@@ -154,7 +168,7 @@ By default, recordings that were already present at setup are organized but not 
 
 If the PC shuts down mid-transcription, the watcher restarts the unfinished video from the beginning at the next sign-in. Completed transcripts are reused. Temporary outputs are never treated as complete. The task catches up on eligible recordings and retries failures after five minutes. A video without speech is not retried: the watcher leaves a `.cohere.no-speech` file in `Transcripts`. Delete that file and restart the task, or use `--file`, to try it again. Logs go to `%LOCALAPPDATA%\VideoTranscriptor\snagit-tray.log`. To stop it and remove the sign-in task, run `python main.py snagit --remove-startup`.
 
-For manual use, run `python main.py` and choose **3** for the latest video or **4** to watch for new videos until `Ctrl+C`. The launcher uses the project's `.venv-cohere` environment if present, or reuses the existing Windows benchmark runtime and checkpoint under `%LOCALAPPDATA%\VideoTranscriptor\model-benchmark`. Otherwise it uses the current Python environment, which needs the Cohere setup above.
+For manual use, run `python main.py` and choose **4** for the latest video or **5** to watch for new videos until `Ctrl+C`. The launcher uses the project's `.venv-cohere` environment if present, or reuses the existing Windows benchmark runtime and checkpoint under `%LOCALAPPDATA%\VideoTranscriptor\model-benchmark`. Otherwise it uses the current Python environment, which needs the Cohere setup above.
 
 ```powershell
 python main.py snagit
@@ -175,7 +189,7 @@ Install WSL with the `Ubuntu` distribution, Python 3.10+, NVIDIA CUDA support an
 
 The fixed profile uses 16,384 context tokens, 1,024 MiB expert cache, 8/16 threads and a 2,048-token microbatch. With less than 4,900 MiB free on GPU 0 or a model failure, the scheduled watcher keeps the transcript and `.cohere.title-pending` marker for retry. No text is sent to a remote service. The model is unloaded after each request.
 
-For standalone JSON output from Ubuntu, run `python3 transcriptor/qwen4.py < transcript.txt`. Add `--summary` for a full-text three-point summary within the context limit. The watcher requests only a title and samples up to 12,000 characters.
+For standalone JSON output from Ubuntu, run `python3 voicekit/text/qwen4.py < transcript.txt`. Add `--summary` for a full-text three-point summary within the context limit. The watcher requests only a title and samples up to 12,000 characters.
 
 ### Optional Ollama override for manual runs
 
@@ -186,7 +200,7 @@ python main.py snagit --title-model qwen3.5:4b
 python main.py snagit --watch --title-model qwen3.5:4b
 ```
 
-To select Ollama from menu options **3** and **4**, set `$env:SNAGIT_TITLE_MODEL = 'qwen3.5:4b'` in the PowerShell where you launch `main.py`. This override sends an excerpt to Ollama at `127.0.0.1:11434` after Cohere exits.
+To select Ollama from menu options **4** and **5**, set `$env:SNAGIT_TITLE_MODEL = 'qwen3.5:4b'` in the PowerShell where you launch `main.py`. This override sends an excerpt to Ollama at `127.0.0.1:11434` after Cohere exits.
 
 Both providers **rename** timestamp-only recordings and their transcripts, for example `2026-12-10_10-43-03 - Grid Testing and Patching.mp4`. They keep the original date and time, leave already-titled recordings alone, and retain the transcript if title generation fails.
 

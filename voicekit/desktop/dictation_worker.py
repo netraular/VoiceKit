@@ -5,7 +5,7 @@ import sys
 
 import numpy as np
 
-from .transcribe_cohere import DEFAULT_CUDA_BUDGET_MIB, load_model, transcribe_loaded
+from ..stt.cohere import DEFAULT_CUDA_BUDGET_MIB, load_model, transcribe_loaded
 
 
 def main():

@@ -12,11 +12,12 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
-from .gpu_lock import reserved_gpu
-from .snagit_startup import setup_startup
+from ..config import ROOT
+from ..gpu import reserved_gpu
+from ..stt.cohere_runtime import NO_SPEECH_EXIT, cohere_interpreter
+from .startup import setup_startup
 
 
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FOLDER = Path.home() / 'Desktop' / 'Snagit'
 SNAGIT_TIMESTAMP = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}')
 POLL_SECONDS = 5
@@ -24,7 +25,6 @@ SETTLE_NS = 10 * 10 ** 9
 RETRY_SECONDS = 300
 CAPTURE_FOLDERS = {'.mp4': 'Videos', '.snagx': 'Screenshots'}
 BACKFILL_MARKER = '.cohere-include-existing'
-NO_SPEECH_EXIT = 3
 
 
 def signature(source):
@@ -103,24 +103,6 @@ def has_transcript(path):
         return False
 
 
-def cohere_interpreter():
-    environment = os.environ.copy()
-    if sys.flags.no_site:
-        return [sys.executable, '-S'], environment
-    venv = ROOT / '.venv-cohere' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
-    if venv.is_file():
-        return [str(venv)], environment
-    if local_app_data := environment.get('LOCALAPPDATA'):
-        benchmark = Path(local_app_data) / 'VideoTranscriptor' / 'model-benchmark'
-        packages = [benchmark / name for name in ('cohere-audio124', 'cohere-cuda124', 'cohere-deps', 'python-deps')]
-        cache = benchmark / 'hf-cache'
-        if all(path.is_dir() for path in packages) and (cache / 'models--CohereLabs--cohere-transcribe-2.0').is_dir():
-            environment['PYTHONPATH'] = os.pathsep.join(map(str, packages))
-            environment['HF_HUB_CACHE'] = str(cache)
-            return [sys.executable, '-S'], environment
-    return [sys.executable], environment
-
-
 def ollama_request(route, payload):
     with closing(HTTPConnection('127.0.0.1', 11434, timeout=120)) as connection:
         connection.request('POST', route, json.dumps(payload), {'Content-Type': 'application/json'})
@@ -134,9 +116,9 @@ def ollama_request(route, payload):
 def qwen4_title(text):
     if os.name == 'nt':
         command = ['wsl.exe', '--distribution', 'Ubuntu', '--cd', str(ROOT), '--exec',
-                   'python3', '-I', 'transcriptor/qwen4.py']
+                   'python3', '-I', 'voicekit/text/qwen4.py']
     else:
-        command = [sys.executable, '-I', str(ROOT / 'transcriptor' / 'qwen4.py')]
+        command = [sys.executable, '-I', str(ROOT / 'voicekit' / 'text' / 'qwen4.py')]
     try:
         memory = subprocess.run(['nvidia-smi', '--id=0', '--query-gpu=memory.free',
                                  '--format=csv,noheader,nounits'], capture_output=True, check=True, timeout=10)
@@ -233,7 +215,7 @@ def process_recording(source, *, language='en', title_model=None, new_titles_onl
             else:
                 interpreter, environment = cohere_interpreter()
                 try:
-                    subprocess.run([*interpreter, '-m', 'transcriptor.transcribe_cohere', str(source.resolve()),
+                    subprocess.run([*interpreter, '-m', 'voicekit.stt.cohere', str(source.resolve()),
                                     '--output', str(pending.resolve()), '--language', language],
                                    cwd=ROOT, env=environment, check=True)
                 except subprocess.CalledProcessError as error:
