@@ -10,6 +10,8 @@ import threading
 import time
 import traceback
 
+import numpy as np
+
 from .audio_chunks import SAMPLE_RATE
 from .gpu_lock import try_reserve_gpu
 from .watch_snagit import ROOT, cohere_interpreter
@@ -20,14 +22,20 @@ SETTINGS = Path(os.environ['LOCALAPPDATA']) / 'VideoTranscriptor' / 'dictation.j
 MIN_SECONDS, MAX_SECONDS = 0.3, 600
 
 
-def saved_shortcut():
+def saved_settings():
     try:
-        shortcut = json.loads(SETTINGS.read_text(encoding='utf-8'))['shortcut']
-        if shortcut in SHORTCUTS:
-            return shortcut
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return next(iter(SHORTCUTS))
+        settings = json.loads(SETTINGS.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        settings = {}
+    if not isinstance(settings, dict):
+        settings = {}
+    shortcut = settings.get('shortcut')
+    return shortcut if shortcut in SHORTCUTS else next(iter(SHORTCUTS)), settings.get('microphone')
+
+
+def peak_level(audio):
+    samples = np.frombuffer(audio, dtype='<i2').astype(np.float32) / 32768
+    return 20 * np.log10(max(float(np.abs(samples).max()), 1e-5))
 
 
 class Dictation:
@@ -36,7 +44,8 @@ class Dictation:
     def __init__(self, log):
         self.log = log
         self.state = 'off'
-        self.shortcut = saved_shortcut()
+        self.shortcut, self.microphone = saved_settings()
+        self.microphones = []
         self.last_text = ''
         self.changed = lambda: None
         self.events = queue.Queue()
@@ -49,6 +58,9 @@ class Dictation:
 
     def choose_shortcut(self, shortcut):
         self.events.put((self.on_shortcut, shortcut))
+
+    def choose_microphone(self, microphone):
+        self.events.put((self.on_microphone, microphone))
 
     def copy_last(self):
         subprocess.run(['clip.exe'], input=self.last_text.encode('utf-16'), check=True,
@@ -71,6 +83,7 @@ class Dictation:
         self.label = tkinter.Label(self.root, bg='#202326', fg='white', font=('Segoe UI', 12), padx=18, pady=10)
         self.label.pack()
         self.hide()
+        self.events.put((self.refresh_microphones,))
         self.poll()
         self.root.mainloop()
 
@@ -88,7 +101,8 @@ class Dictation:
             self.events.put((self.retry_worker,))
         if self.state == 'recording':
             seconds = int(time.monotonic() - self.recording_since)
-            self.show(f'● Grabando {seconds // 60}:{seconds % 60:02} · {self.shortcut} para terminar')
+            self.show(f'● Grabando {seconds // 60}:{seconds % 60:02} · {self.recording_from} · '
+                      f'{self.shortcut} para terminar')
             if seconds >= MAX_SECONDS:
                 self.finish_recording()
         elif self.hide_at and time.monotonic() > self.hide_at:
@@ -164,9 +178,13 @@ class Dictation:
             return
         self.set_state('ready')
         if 'error' in reply:
+            print(f"Dictation failed: {reply['error']}")
             self.show(f"No se pudo transcribir: {reply['error']}", 8)
-        elif not reply['text']:
-            self.show('No se ha detectado voz', 3)
+            return
+        print(f"Dictation result: {len(reply['text'])} characters")
+        if not reply['text']:
+            self.show(f'No se ha detectado voz en {self.recording_from} (nivel máximo {self.peak:.0f} dB).\n'
+                      'Puedes elegir otro micrófono en el icono.', 8)
         else:
             self.last_text = reply['text']
             self.changed()
@@ -195,10 +213,34 @@ class Dictation:
             self.show(f'{self.shortcut} ya está en uso. Elige otro atajo en el icono.', 8)
         return self.hotkey.registered
 
+    def save_settings(self):
+        SETTINGS.write_text(json.dumps({'shortcut': self.shortcut, 'microphone': self.microphone}), encoding='utf-8')
+        self.changed()
+
+    def on_microphone(self, microphone):
+        self.microphone = microphone
+        self.save_settings()
+        self.show(f"Micrófono: {microphone or 'predeterminado de Windows'}", 3)
+
+    def refresh_microphones(self):
+        import sounddevice
+
+        # PortAudio only looks for microphones when it starts.
+        sounddevice._terminate()
+        sounddevice._initialize()
+        api = sounddevice.query_hostapis(0)
+        devices = {index: sounddevice.query_devices(index) for index in api['devices']}
+        # The first MME input is an alias of the default one.
+        inputs = {index: device['name'].strip() for index, device in devices.items()
+                  if device['max_input_channels']}
+        inputs.pop(min(inputs, default=None), None)
+        self.microphones = list(dict.fromkeys(inputs.values()))
+        self.changed()
+        return inputs, api['default_input_device']
+
     def on_shortcut(self, shortcut):
         self.shortcut = shortcut
-        SETTINGS.write_text(json.dumps({'shortcut': shortcut}), encoding='utf-8')
-        self.changed()
+        self.save_settings()
         if self.hotkey:
             self.hotkey.stop()
             if self.register() and self.state == 'ready':
@@ -214,12 +256,17 @@ class Dictation:
         try:
             import sounddevice
 
-            # PortAudio only looks for microphones when it starts.
-            sounddevice._terminate()
-            sounddevice._initialize()
+            inputs, device = self.refresh_microphones()
+            if self.microphone:
+                device = next((index for index, name in inputs.items() if name == self.microphone), None)
+                if device is None:
+                    raise RuntimeError(f'{self.microphone} no está conectado')
+            if device not in inputs:
+                raise RuntimeError('Windows no tiene ninguno disponible')
+            self.recording_from = inputs[device]
             self.audio = bytearray()
             self.stream = sounddevice.RawInputStream(
-                samplerate=SAMPLE_RATE, channels=1, dtype='int16',
+                samplerate=SAMPLE_RATE, channels=1, dtype='int16', device=device,
                 callback=lambda data, *_: self.audio.extend(data),
             )
             self.stream.start()
@@ -243,6 +290,8 @@ class Dictation:
             self.set_state('ready')
             self.show('Grabación demasiado corta', 2)
             return
+        self.peak = peak_level(audio)
+        print(f'Dictation audio: {self.recording_from}, {len(audio) / SAMPLE_RATE / 2:.1f} s, peak {self.peak:.1f} dB')
         self.set_state('transcribing')
         self.show('Transcribiendo...')
         self.worker.stdin.write(struct.pack('<I', len(audio)) + audio)

@@ -31,10 +31,20 @@ def show_icon(folder, log, dictation):
             return pystray.MenuItem(shortcut, lambda: dictation.choose_shortcut(shortcut), radio=True,
                                     checked=lambda item: dictation.shortcut == shortcut)
 
+        def microphone_item(label, microphone):
+            return pystray.MenuItem(label, lambda: dictation.choose_microphone(microphone), radio=True,
+                                    checked=lambda item: dictation.microphone == microphone)
+
+        def microphone_items():
+            yield microphone_item('Predeterminado de Windows', None)
+            for name in dictation.microphones:
+                yield microphone_item(name, name)
+
         items += [
             pystray.Menu.SEPARATOR,
             pystray.MenuItem('Dictado', lambda: dictation.toggle(), checked=lambda item: dictation.state != 'off'),
             pystray.MenuItem('Atajo de dictado', pystray.Menu(*map(shortcut_item, SHORTCUTS))),
+            pystray.MenuItem('Micrófono', pystray.Menu(microphone_items)),
             pystray.MenuItem('Copiar último dictado', lambda: dictation.copy_last(),
                              enabled=lambda item: bool(dictation.last_text)),
         ]
@@ -47,6 +57,7 @@ def show_icon(folder, log, dictation):
     icon.run_detached()
     if dictation:
         dictation.changed = refresh
+        refresh()
     return icon
 
 
