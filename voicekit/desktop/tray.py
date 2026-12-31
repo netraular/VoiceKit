@@ -7,7 +7,7 @@ import traceback
 from .read_aloud import ReadAloud
 
 
-def show_icon(folder, log, dictation):
+def show_icon(folder, log, dictation, close):
     import pystray
     from PIL import Image, ImageDraw
 
@@ -62,6 +62,7 @@ def show_icon(folder, log, dictation):
             pystray.MenuItem('Copiar último dictado', lambda: dictation.copy_last(),
                              enabled=lambda item: bool(dictation.last_text)),
         ]
+    items += [pystray.Menu.SEPARATOR, pystray.MenuItem('Salir', lambda: close())]
     icon = pystray.Icon('VoiceKit', idle, 'VoiceKit', pystray.Menu(*items))
 
     def refresh():
@@ -100,12 +101,23 @@ def main():
                                   stderr=subprocess.STDOUT, env=environment,
                                   creationflags=subprocess.CREATE_NO_WINDOW) as worker:
                 icon = None
+                closing = False
+
+                def close():
+                    nonlocal closing
+                    closing = True
+                    # The watcher runs under the venv launcher and may have a transcription running.
+                    subprocess.run(['taskkill.exe', '/PID', str(worker.pid), '/T', '/F'], stdout=output,
+                                   stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+
                 dictation = start_dictation(output)
                 try:
-                    icon = show_icon(folder, log, dictation)
+                    icon = show_icon(folder, log, dictation, close)
                 except Exception:
                     traceback.print_exc()
                 result = worker.wait()
+                if closing:
+                    result = 0
                 if dictation:
                     dictation.close()
                 if icon:

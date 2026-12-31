@@ -79,6 +79,8 @@ Without installing anything, `python3 /path/to/voicekit/main.py tts ...` also wo
 
 `python main.py snagit --install-startup` starts the tray icon now and at every sign-in. It transcribes [Snagit recordings](#snagit-recordings), types [dictation](#dictation) and reads the copied text aloud (**Leer texto copiado**). The audio is kept in `output/tts`.
 
+**Salir** in the tray menu closes the app, including any dictation or transcription in progress. It starts again at the next sign-in; to open it sooner, run the same command.
+
 ## Setup
 
 Python 3.10 or later (3.12 recommended) and FFmpeg on `PATH`. On Windows:
