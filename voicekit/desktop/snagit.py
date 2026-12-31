@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import threading
 import time
 
 from ..config import ROOT
@@ -301,6 +302,26 @@ def watch(folder, process, *, since_ns=None, organize=False):
         previous = current
 
 
+def stop_with_tray(tray_pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32')
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    synchronize, infinite = 0x00100000, 0xFFFFFFFF
+    tray = kernel32.OpenProcess(synchronize, False, tray_pid)
+    if tray:
+        kernel32.WaitForSingleObject(tray, infinite)
+    try:
+        print('The tray icon has closed; stopping the watcher.', flush=True)
+        subprocess.run(['taskkill.exe', '/PID', str(os.getpid()), '/T', '/F'], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    finally:
+        os._exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Transcribe Snagit recordings locally with Cohere on CUDA.')
     parser.add_argument('--folder', type=Path, default=DEFAULT_FOLDER, help='Snagit recording folder')
@@ -333,6 +354,8 @@ def main():
         elif args.install_startup or args.remove_startup:
             setup_startup(args.folder, args.language, remove=args.remove_startup)
         elif args.watch:
+            if tray_pid := os.environ.get('VOICEKIT_TRAY_PID'):
+                threading.Thread(target=stop_with_tray, args=(int(tray_pid),), daemon=True).start()
             watch(args.folder, process, since_ns=args.since_ns, organize=args.since_ns is not None)
         else:
             source = args.file

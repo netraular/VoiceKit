@@ -95,7 +95,7 @@ def main():
             folder = sys.argv[sys.argv.index('--folder') + 1]
             python = Path(sys.executable).with_name('python.exe')
             command = [python, '-u', '-m', 'voicekit.desktop.snagit', *sys.argv[1:]]
-            environment = dict(os.environ, PYTHONIOENCODING='utf-8')
+            environment = dict(os.environ, PYTHONIOENCODING='utf-8', VOICEKIT_TRAY_PID=str(os.getpid()))
             environment.pop('SNAGIT_TITLE_MODEL', None)
             with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,
                                   stderr=subprocess.STDOUT, env=environment,
